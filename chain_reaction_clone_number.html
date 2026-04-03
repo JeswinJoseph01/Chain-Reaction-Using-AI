@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Chain Reaction Game</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #111;
+            color: white;
+        }
+
+        h1 {
+            margin-top: 20px;
+        }
+
+        #gameBoard {
+            display: grid;
+            grid-template-columns: repeat(6, 60px);
+            grid-template-rows: repeat(9, 60px);
+            gap: 4px;
+            justify-content: center;
+            margin-top: 20px;
+        }
+
+        .cell {
+            width: 60px;
+            height: 60px;
+            background: #222;
+            border: 2px solid #444;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .player1 { background: red; }
+        .player2 { background: blue; }
+
+        #turnInfo {
+            margin-top: 20px;
+            font-size: 18px;
+        }
+
+        /* Winner Modal */
+        #winnerModal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #modalContent {
+            background: #222;
+            padding: 30px;
+            border-radius: 10px;
+        }
+
+        button {
+            margin-top: 15px;
+            padding: 8px 15px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<h1>Chain Reaction</h1>
+<div id="turnInfo">Player 1's Turn (Red)</div>
+<div id="gameBoard"></div>
+
+<div id="winnerModal">
+    <div id="modalContent">
+        <h2 id="winnerText"></h2>
+        <button onclick="resetGame()">Replay</button>
+    </div>
+</div>
+
+<script>
+const rows = 9;
+const cols = 6;
+let board = [];
+let currentPlayer = 1;
+let gameOver = false;
+let moves = 0;
+let isAnimating = false;
+
+const boardDiv = document.getElementById("gameBoard");
+const turnInfo = document.getElementById("turnInfo");
+const winnerModal = document.getElementById("winnerModal");
+const winnerText = document.getElementById("winnerText");
+
+function createBoard() {
+    board = [];
+    boardDiv.innerHTML = "";
+    for (let r = 0; r < rows; r++) {
+        board[r] = [];
+        for (let c = 0; c < cols; c++) {
+            board[r][c] = { count: 0, owner: 0 };
+
+            const cell = document.createElement("div");
+            cell.classList.add("cell");
+            cell.dataset.row = r;
+            cell.dataset.col = c;
+            cell.addEventListener("click", handleClick);
+
+            boardDiv.appendChild(cell);
+        }
+    }
+}
+
+async function handleClick(e) {
+    if (gameOver || isAnimating) return;
+
+    const r = parseInt(e.target.dataset.row);
+    const c = parseInt(e.target.dataset.col);
+
+    if (board[r][c].owner !== 0 && board[r][c].owner !== currentPlayer) {
+        return;
+    }
+
+    isAnimating = true;
+    await addOrb(r, c, currentPlayer);
+    moves++;
+
+    if (moves > 1) checkWinner();
+
+    if (!gameOver) switchPlayer();
+
+    isAnimating = false;
+}
+
+function getCriticalMass(r, c) {
+    let count = 4;
+    if (r === 0 || r === rows - 1) count--;
+    if (c === 0 || c === cols - 1) count--;
+    return count;
+}
+
+async function addOrb(r, c, player) {
+    board[r][c].count++;
+    board[r][c].owner = player;
+    updateCell(r, c);
+
+    if (board[r][c].count >= getCriticalMass(r, c)) {
+        await explode(r, c, player);
+    }
+}
+
+async function explode(r, c, player) {
+    await delay(300);
+
+    board[r][c].count = 0;
+    board[r][c].owner = 0;
+    updateCell(r, c);
+
+    const directions = [
+        [0,1],[0,-1],[1,0],[-1,0]
+    ];
+
+    for (let dir of directions) {
+        const nr = r + dir[0];
+        const nc = c + dir[1];
+
+        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+            await addOrb(nr, nc, player);
+        }
+    }
+}
+
+function updateCell(r, c) {
+    const index = r * cols + c;
+    const cell = boardDiv.children[index];
+
+    cell.textContent = board[r][c].count > 0 ? board[r][c].count : "";
+    cell.classList.remove("player1", "player2");
+
+    if (board[r][c].owner === 1) cell.classList.add("player1");
+    if (board[r][c].owner === 2) cell.classList.add("player2");
+}
+
+function switchPlayer() {
+    currentPlayer = currentPlayer === 1 ? 2 : 1;
+    turnInfo.textContent =
+        currentPlayer === 1
+        ? "Player 1's Turn (Red)"
+        : "Player 2's Turn (Blue)";
+}
+
+function checkWinner() {
+    let p1 = 0, p2 = 0;
+
+    board.forEach(row => {
+        row.forEach(cell => {
+            if (cell.owner === 1) p1++;
+            if (cell.owner === 2) p2++;
+        });
+    });
+
+    if (p1 === 0 && p2 > 0) showWinner("Player 2 Wins!");
+    if (p2 === 0 && p1 > 0) showWinner("Player 1 Wins!");
+}
+
+function showWinner(text) {
+    gameOver = true;
+    winnerText.textContent = text;
+    winnerModal.style.display = "flex";
+}
+
+function resetGame() {
+    winnerModal.style.display = "none";
+    gameOver = false;
+    currentPlayer = 1;
+    moves = 0;
+    turnInfo.textContent = "Player 1's Turn (Red)";
+    createBoard();
+}
+
+function delay(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+createBoard();
+</script>
+
+</body>
+</html>
